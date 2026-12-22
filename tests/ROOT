@@ -1,0 +1,3 @@
+session Abbrevs_Element_Test = HOL +
+  theories
+    Abbrevs_Element_Test

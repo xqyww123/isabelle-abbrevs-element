@@ -1,0 +1,15 @@
+# The owner accepted the new Abbrevs constructor on 2026-12-19. Exhaustive
+# matches on the original constructors (e.g. in AFP's AOT) need a new case.
+changed src/Pure/Isar/element.ML ELEMENT datatype ctxt
+src/Pure/Isar/expression.ML EXPRESSION val parse_context
+src/Pure/Isar/expression.ML EXPRESSION val check_abbrevs
+src/Pure/Isar/expression.ML EXPRESSION val expand_abbrevs
+src/Pure/Isar/expression.ML EXPRESSION val cert_subclass_expression
+src/Pure/Isar/expression.ML EXPRESSION val class_context
+src/Pure/Isar/expression.ML EXPRESSION val add_class_locale
+src/Pure/Isar/locale.ML LOCALE val activate_import
+src/Pure/Isar/locale.ML LOCALE val has_abbrevs
+src/Pure/Isar/locale.ML LOCALE val imported_abbrevs
+src/Pure/Isar/locale.ML LOCALE val add_abbrevs
+src/Pure/Isar/parse_spec.ML PARSE_SPEC val abbrevs
+src/Pure/variable.ML VARIABLE val bind_abbrev
