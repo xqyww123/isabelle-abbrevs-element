@@ -76,7 +76,12 @@ its early substitution after that element. Only a successful assignment by the m
 the proof binding. If an argument disappears during matching, the proof can still see the old
 binding even though the conclusion used an enclosing one. Use fresh pattern names to avoid this.
 In HOL use `PROP ?H` for a meta-proposition.
-If a notation is ambiguous while parsing a use, add a type there, e.g. `(?x :: nat)`.
+When a notation has several readings, the parser checks each with the right-hand sides written in
+at the uses, and gives Isabelle's ambiguity warning when one remains. Some bindings can still be
+of any type there: one that a right-hand side mentions, and an imported one whose type the locale
+expression gives. If the notation is then ambiguous, add a type at the use, e.g. `(?x :: nat)`.
+In `obtains x where …`, rename `x` if it is also a free variable of a right-hand side used in
+that clause and the clause has several readings.
 
 The right-hand side must also make sense on its own, even if unused. When overloading cannot be
 resolved, put a type on the right-hand side. In a class, for instance, write `"0 :: nat"` if you
@@ -101,7 +106,10 @@ the body or an interpretation is activated.
 
 - `Parse_Spec.abbrevs` parses one nonempty group of clauses, without the keyword.
 - `Expression.parse_context ctxt bindings` is the context in which to parse terms that use the
-  bindings. Each use can have its own type there, also when the parser must choose a notation.
+  bindings. Each use can have its own type there. When the parser must choose a notation, it
+  checks each reading with the bindings written in by `Expression.expand_abbrevs`.
+- `Syntax_Phases.set_disambiguation f ctxt`: when a text has several readings, the parser checks
+  each reading `t` as `f t`. Set `f` to what the caller does to a parsed term before checking it.
 - `Expression.check_abbrevs ctxt groups` checks parsed groups in a fixed declaration context.
   Resolve earlier groups before calling it. It returns the checked groups without installing them.
 - `Variable.bind_abbrev (xi, t)` installs a checked binding in a proof context, as the `abbrevs`

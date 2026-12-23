@@ -67,7 +67,7 @@ fun type_error thy = expect thy (String.isPrefix "Type unification failed");
 fun unbound thy x = exact thy ("Unbound schematic variable: ?" ^ x);
 
 (*Observe only this thread; forward every warning to the original output.*)
-fun warnings thy expected text =
+fun warnings_of thy text =
   let
     val me = Isabelle_Thread.self ();
     val seen = Unsynchronized.ref ([]: string list);
@@ -78,11 +78,16 @@ fun warnings thy expected text =
        else ();
        output ss);
     val _ = Unsynchronized.setmp Private_Output.warning_fn observe (run thy) text;
-    val actual = rev (! seen);
-  in
+  in rev (! seen) end;
+
+fun warnings thy expected text =
+  let val actual = warnings_of thy text in
     if actual = expected then ()
     else error ("Unexpected warnings:\n" ^ text ^ "\n" ^ cat_lines actual)
   end;
+
+(*Several readings type-check.*)
+fun ambiguous thy = expect thy (String.isSubstring "terms are type correct");
 
 end;
 \<close>
@@ -445,14 +450,31 @@ notation ae_left_nat (infixl "\<oplus>" 65)
   and ae_left_int (infixl "\<oplus>" 65)
 
 ML_val \<open>
-  val ambiguous = Abbrevs_Test.like \<^theory>;
-  val _ = ambiguous
+  val _ = Abbrevs_Test.ambiguous \<^theory>
+    \<^verbatim>\<open>lemma fixes x :: nat shows "?a \<oplus> ?a = ?a"\<close>;
+  val _ = Abbrevs_Test.expect \<^theory>
+    (fn msg => String.isSubstring "Type unification failed" msg andalso
+      not (String.isSubstring "terms are type correct" msg))
+    \<^verbatim>\<open>lemma fixes x :: bool abbrevs ?a = "x" shows "?a \<oplus> ?a = ?a"\<close>;
+  val _ = Abbrevs_Test.like \<^theory>
     \<^verbatim>\<open>lemma fixes x :: nat shows "?a \<oplus> ?a = ?a"\<close>
-    \<^verbatim>\<open>lemma fixes x :: nat abbrevs ?a = "x" shows "?a \<oplus> ?a = ?a"\<close>;
-  val _ = ambiguous
+    \<^verbatim>\<open>lemma fixes x :: nat abbrevs ?c = "x" shows "?a \<oplus> ?a = ?a"\<close>;
+  val _ = Abbrevs_Test.like \<^theory>
     \<^verbatim>\<open>term "y \<oplus> z"\<close>
-    \<^verbatim>\<open>lemma abbrevs ?a = "y \<oplus> z" shows True\<close>
+    \<^verbatim>\<open>lemma abbrevs ?a = "y \<oplus> z" shows True\<close>;
+  val _ =
+    (case Abbrevs_Test.warnings_of \<^theory>
+      \<^verbatim>\<open>lemma fixes x :: nat abbrevs ?a = "x" shows "?a \<oplus> ?a = ?a" by (rule ae_left_nat_def)\<close> of
+      [w] => Abbrevs_Test.check "20b: warning"
+        (String.isSubstring "Fortunately, only one parse tree is well-formed" w)
+    | ws => error ("20b: unexpected warnings\n" ^ cat_lines ws))
 \<close>
+
+lemma disambiguated_plain:
+  fixes x :: nat
+  abbrevs ?a = "x"
+  shows "?a \<oplus> ?a = ?a"
+  by (rule ae_left_nat_def)
 
 lemma disambiguated:
   fixes x :: nat
@@ -465,8 +487,19 @@ lemma disambiguated_explicit:
   shows "x \<oplus> x = x"
   by (rule ae_left_nat_def)
 
+lemma two_types:
+  abbrevs ?v = "0"
+  shows "(?v \<oplus> (1::nat), ?v \<oplus> (1::int)) = (ae_left_nat 0 1, ae_left_int 0 1)"
+  by (rule refl)
+
+lemma two_types_explicit:
+  "(0 \<oplus> (1::nat), 0 \<oplus> (1::int)) = (ae_left_nat 0 1, ae_left_int 0 1)"
+  by (rule refl)
+
 ML_val \<open>
-  Abbrevs_Test.same "20b" @{thm disambiguated} @{thm disambiguated_explicit}
+  Abbrevs_Test.same "20b" @{thm disambiguated_plain} @{thm disambiguated_explicit};
+  Abbrevs_Test.same "20b: annotated" @{thm disambiguated} @{thm disambiguated_explicit};
+  Abbrevs_Test.same "20b: two types" @{thm two_types} @{thm two_types_explicit}
 \<close>
 
 context abbrevs ?a = "0::nat"
@@ -483,12 +516,56 @@ proof -
   show ?thesis by (rule h)
 qed
 
+lemma shadow_plain:
+  fixes x :: int
+  abbrevs ?a = "x"
+  shows "?a \<oplus> ?a = ?a"
+  by (rule ae_left_int_def)
+
+lemma shadow_old:
+  fixes x :: int
+  abbrevs ?a = "x" and ?old = "?a"
+  shows "(?old :: nat) \<oplus> ?old = ?old"
+  by (rule ae_left_nat_def)
+
 lemma "?a = (0::nat)" by (rule refl)
 
 end
 
+lemma shadow_plain_explicit:
+  fixes x :: int
+  shows "x \<oplus> x = x"
+  by (rule ae_left_int_def)
+
+lemma shadow_old_explicit:
+  "(0::nat) \<oplus> 0 = 0"
+  by (rule ae_left_nat_def)
+
+ML_val \<open>
+  Abbrevs_Test.same "20b: shadow" @{thm shadow_plain} @{thm shadow_plain_explicit};
+  Abbrevs_Test.same "20b: enclosing" @{thm shadow_old} @{thm shadow_old_explicit};
+  (*A binding that a right-hand side mentions is of any type while the parser chooses.*)
+  Abbrevs_Test.ambiguous \<^theory>
+    \<^verbatim>\<open>context abbrevs ?a = "0::nat" begin
+      lemma fixes x :: int abbrevs ?a = "x" and ?old = "?a"
+        shows "?old \<oplus> ?old = ?old"\<close>
+\<close>
+
 locale ae_notation_source = fixes x :: nat abbrevs ?a = "x"
 locale ae_notation_target = fixes y :: nat abbrevs ?b = "y"
+
+locale ae_notation_import = ae_notation_source + assumes "?a \<oplus> ?a = ?a"
+locale ae_notation_import_explicit = ae_notation_source + assumes "(x::nat) \<oplus> x = x"
+
+locale ae_poly_notation = fixes p :: 'a abbrevs ?q = "p"
+
+ML_val \<open>
+  Abbrevs_Test.same_locale \<^theory>
+    \<^locale>\<open>ae_notation_import\<close> \<^locale>\<open>ae_notation_import_explicit\<close>;
+  (*The type that the expression gives a parameter is open while the parser chooses.*)
+  Abbrevs_Test.ambiguous \<^theory>
+    \<^verbatim>\<open>locale ae_poly_import = ae_poly_notation "1::nat" + assumes "?q \<oplus> ?q = ?q"\<close>
+\<close>
 
 context abbrevs ?a = "0::int"
 begin
@@ -499,16 +576,23 @@ lemma obtain_annotated:
   obtains z where "z = (?a :: nat) \<oplus> ?a"
   by (rule that, rule refl)
 
+lemma obtain_plain:
+  fixes x :: nat
+  abbrevs ?a = "x"
+  obtains z where "z = ?a \<oplus> ?a"
+  by (rule that, rule refl)
+
 lemma obtain_annotated_explicit:
   fixes x :: nat
   obtains z where "z = x \<oplus> x"
   by (rule that, rule refl)
 
 ML_val \<open>
-  Abbrevs_Test.same "20b: obtains" @{thm obtain_annotated} @{thm obtain_annotated_explicit}
+  Abbrevs_Test.same "20b: obtains" @{thm obtain_annotated} @{thm obtain_annotated_explicit};
+  Abbrevs_Test.same "20b: obtains plain" @{thm obtain_plain} @{thm obtain_annotated_explicit}
 \<close>
 
-interpretation ae_notation_source 1 + ae_notation_target "(?a :: nat) \<oplus> ?a" .
+interpretation ae_notation_source 1 + ae_notation_target "?a \<oplus> ?a" .
 lemma "?b = ae_left_nat 1 1" by (rule refl)
 
 end
@@ -546,6 +630,31 @@ end
 
 no_notation ae_left_nat (infixl "\<oplus>" 65)
   and ae_left_int (infixl "\<oplus>" 65)
+
+definition ae_xor :: "bool \<Rightarrow> bool \<Rightarrow> bool"
+  where "ae_xor a b = (a \<noteq> b)"
+
+definition ae_union :: "'a set \<Rightarrow> 'a set \<Rightarrow> 'a set"
+  where "ae_union A B = A \<union> B"
+
+notation ae_xor (infixl "\<oplus>" 65)
+  and ae_union (infixl "\<oplus>" 65)
+
+lemma xor_commute:
+  abbrevs ?a = "True" and ?b = "False"
+  shows "?a \<oplus> ?b = ?b \<oplus> ?a"
+  by (simp add: ae_xor_def)
+
+lemma xor_commute_explicit:
+  "True \<oplus> False = False \<oplus> True"
+  by (simp add: ae_xor_def)
+
+ML_val \<open>
+  Abbrevs_Test.same "20b: xor" @{thm xor_commute} @{thm xor_commute_explicit}
+\<close>
+
+no_notation ae_xor (infixl "\<oplus>" 65)
+  and ae_union (infixl "\<oplus>" 65)
 
 (*21*)
 ML_val \<open>

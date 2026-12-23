@@ -12,4 +12,5 @@ src/Pure/Isar/locale.ML LOCALE val has_abbrevs
 src/Pure/Isar/locale.ML LOCALE val imported_abbrevs
 src/Pure/Isar/locale.ML LOCALE val add_abbrevs
 src/Pure/Isar/parse_spec.ML PARSE_SPEC val abbrevs
+src/Pure/Syntax/syntax_phases.ML SYNTAX_PHASES val set_disambiguation
 src/Pure/variable.ML VARIABLE val bind_abbrev

@@ -3,4 +3,5 @@ src/Pure/Isar/element.ML
 src/Pure/Isar/expression.ML
 src/Pure/Isar/locale.ML
 src/Pure/Isar/parse_spec.ML
+src/Pure/Syntax/syntax_phases.ML
 src/Pure/variable.ML
